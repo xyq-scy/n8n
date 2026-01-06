@@ -19,7 +19,7 @@ export const description: INodeProperties[] = [
 				name: 'Message a Model',
 				value: 'complete',
 				action: 'Message a model',
-				description: 'Create one or more completions for a given text',
+				description: 'Generate a response to a series of messages',
 				routing: {
 					request: {
 						method: 'POST',
@@ -34,5 +34,5 @@ export const description: INodeProperties[] = [
 		default: 'complete',
 	},
 
-	...complete.description,
+	...complete.properties,
 ];

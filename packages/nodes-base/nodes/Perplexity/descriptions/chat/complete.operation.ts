@@ -1,40 +1,20 @@
 import type { INodeProperties } from 'n8n-workflow';
-import { updateDisplayOptions } from 'n8n-workflow';
 
-const properties: INodeProperties[] = [
-	{
-		displayName: 'Model',
-		name: 'model',
-		type: 'options',
-		default: 'sonar',
-		required: true,
-		options: [
-			{ name: 'Sonar', value: 'sonar' },
-			{ name: 'Sonar Deep Research', value: 'sonar-deep-research' },
-			{ name: 'Sonar Pro', value: 'sonar-pro' },
-			{ name: 'Sonar Reasoning', value: 'sonar-reasoning' },
-			{ name: 'Sonar Reasoning Pro', value: 'sonar-reasoning-pro' },
-		],
-		description: 'The model which will generate the completion',
-		routing: {
-			send: {
-				type: 'body',
-				property: 'model',
-			},
-		},
-	},
+export const properties: INodeProperties[] = [
 	{
 		displayName: 'Messages',
 		name: 'messages',
+		placeholder: 'Add Message',
 		type: 'fixedCollection',
-		description:
-			'Any optional system messages must be sent first, followed by alternating user and assistant messages',
-		required: true,
+		displayOptions: {
+			show: {
+				operation: ['chat'],
+			},
+		},
 		typeOptions: {
 			multipleValues: true,
-			sortable: true,
 		},
-		placeholder: 'Add Message',
+		description: 'The messages to generate a completion for',
 		default: {
 			message: [
 				{
@@ -49,42 +29,32 @@ const properties: INodeProperties[] = [
 				name: 'message',
 				values: [
 					{
-						displayName: 'Text',
-						name: 'content',
-						type: 'string',
-						default: '',
-						description: 'The content of the message to be sent',
-						typeOptions: {
-							rows: 2,
-						},
-					},
-					{
 						displayName: 'Role',
 						name: 'role',
-						required: true,
 						type: 'options',
 						options: [
 							{
-								name: 'Assistant',
-								value: 'assistant',
-								description:
-									'Tell the model to adopt a specific tone or personality. Must alternate with user messages.',
-							},
-							{
 								name: 'System',
 								value: 'system',
-								description:
-									'Set the models behavior or context. Must come before user and assistant messages.',
 							},
 							{
 								name: 'User',
 								value: 'user',
-								description: 'Send a message as a user and get a response from the model',
+							},
+							{
+								name: 'Assistant',
+								value: 'assistant',
 							},
 						],
 						default: 'user',
-						description:
-							"Role in shaping the model's response, it tells the model how it should behave and interact with the user",
+						description: 'The role of the author of this message',
+					},
+					{
+						displayName: 'Content',
+						name: 'content',
+						type: 'string',
+						default: '',
+						description: 'The contents of the message',
 					},
 				],
 			},
@@ -101,6 +71,11 @@ const properties: INodeProperties[] = [
 		displayName: 'Simplify Output',
 		name: 'simplify',
 		type: 'boolean',
+		displayOptions: {
+			show: {
+				operation: ['chat'],
+			},
+		},
 		default: false,
 		description: 'Whether to return only essential fields (ID, citations, message)',
 		routing: {
@@ -111,7 +86,7 @@ const properties: INodeProperties[] = [
 						enabled: '={{ $value }}',
 						properties: {
 							value:
-								'={{ { "id": $response.body?.id, "created": $response.body?.created, "citations": $response.body?.citations, "message": $response.body?.choices?.[0]?.message?.content } }}',
+								'={{ { "id": $response.body?.id, "created": $response.body?.created, "citations": $response.body?.citations || $response.body?.search_results || [], "message": $response.body?.choices?.[0]?.message?.content || $response.body?.content || "", "reasoning_steps": $response.body?.choices?.[0]?.message?.reasoning_steps || $response.body?.reasoning_steps || [], "search_results": $response.body?.search_results || [] } }}',
 						},
 					},
 				],
@@ -119,9 +94,56 @@ const properties: INodeProperties[] = [
 		},
 	},
 	{
+		displayName: 'Stream Response',
+		name: 'stream',
+		type: 'boolean',
+		displayOptions: {
+			show: {
+				operation: ['chat'],
+			},
+			hide: {
+				proSearch: [true],
+			},
+		},
+		default: false,
+		description: 'Whether to stream the response incrementally. Required for Pro Search.',
+		routing: {
+			send: {
+				type: 'body',
+				property: 'stream',
+				value: '={{ $parameter.proSearch === true ? true : $value }}',
+			},
+		},
+	},
+	{
+		displayName: 'Stream Response',
+		name: 'streamLocked',
+		type: 'boolean',
+		displayOptions: {
+			show: {
+				operation: ['chat'],
+				proSearch: [true],
+			},
+		},
+		default: true,
+		description: 'Whether streaming is required and automatically enabled when Pro Search is on',
+		routing: {
+			send: {
+				type: 'body',
+				property: 'stream',
+				value: '={{ true }}',
+			},
+		},
+	},
+	{
 		displayName: 'Options',
 		name: 'options',
 		type: 'collection',
+		displayOptions: {
+			show: {
+				operation: ['chat'],
+			},
+		},
 		placeholder: 'Add Option',
 		default: {},
 		options: [
@@ -198,7 +220,7 @@ const properties: INodeProperties[] = [
 				type: 'number',
 				default: 0.9,
 				description:
-					'The nucleus sampling threshold, valued between 0 and 1 inclusive. For each subsequent token, the model considers the results of the tokens with Top P probability mass. We recommend either altering Top K or Top P, but not both.',
+					'The nucleus sampling parameter, where the model considers the results of the tokens with top_p probability mass. Values are between 0 and 1. We recommend either altering Top K or Top P, but not both.',
 				typeOptions: {
 					minValue: 0,
 					maxValue: 1,
@@ -216,11 +238,7 @@ const properties: INodeProperties[] = [
 				type: 'number',
 				default: 0,
 				description:
-					"A value between -2.0 and 2.0. Positive values penalize new tokens based on whether they appear in the text so far, increasing the model's likelihood to talk about new topics.",
-				typeOptions: {
-					minValue: -2.0,
-					maxValue: 2.0,
-				},
+					"Values greater than 1.0 penalize new tokens based on whether they appear in the text so far, increasing the model's likelihood to talk about new topics",
 				routing: {
 					send: {
 						type: 'body',
@@ -229,12 +247,124 @@ const properties: INodeProperties[] = [
 				},
 			},
 			{
-				displayName: 'Return Images',
-				name: 'returnImages',
+				displayName: 'Language Preference',
+				name: 'languagePreference',
+				type: 'string',
+				default: '',
+				description:
+					'Preferred language for the response content (e.g., English, Korean, Spanish). Supported by sonar and sonar-pro models.',
+				placeholder: 'e.g. English',
+				routing: {
+					send: {
+						type: 'body',
+						property: 'language_preference',
+					},
+				},
+			},
+			{
+				displayName: 'Search: Domain Filter',
+				name: 'searchDomainFilter',
+				type: 'string',
+				default: '',
+				description:
+					'Comma-separated list of domains to filter search results. Use - to exclude (e.g., "-reddit.com").',
+				placeholder: 'e.g. domain1,domain2,-domain3',
+				routing: {
+					send: {
+						type: 'body',
+						property: 'search_domain_filter',
+						value:
+							'={{ typeof $value === "string" && $value ? $value.split(",").map(domain => domain.trim()).filter(domain => domain) : $value }}',
+					},
+				},
+			},
+			{
+				displayName: 'Search: Recency Filter',
+				name: 'searchRecency',
+				type: 'options',
+				options: [
+					{ name: 'Day', value: 'day' },
+					{ name: 'Week', value: 'week' },
+					{ name: 'Month', value: 'month' },
+					{ name: 'Year', value: 'year' },
+				],
+				default: 'month',
+				description: 'Returns search results within the specified time interval',
+				routing: {
+					send: {
+						type: 'body',
+						property: 'search_recency_filter',
+					},
+				},
+			},
+			{
+				displayName: 'Search: Mode',
+				name: 'searchMode',
+				type: 'options',
+				options: [
+					{ name: 'Academic', value: 'academic', description: 'Prioritizes scholarly sources' },
+					{ name: 'SEC', value: 'sec', description: 'Prioritizes SEC filings' },
+					{ name: 'Web', value: 'web', description: 'Uses general web search' },
+				],
+				default: 'web',
+				description: 'Controls search mode for web results',
+				routing: {
+					send: {
+						type: 'body',
+						property: 'search_mode',
+					},
+				},
+			},
+			{
+				displayName: 'Search: Disable Search',
+				name: 'disableSearch',
 				type: 'boolean',
 				default: false,
 				description:
-					'Whether or not a request to an online model should return images. Requires Perplexity API usage Tier-2.',
+					'Whether to disable web search completely and use only training data to respond',
+				routing: {
+					send: {
+						type: 'body',
+						property: 'disable_search',
+					},
+				},
+			},
+			{
+				displayName: 'Search: Enable Search Classifier',
+				name: 'enableSearchClassifier',
+				type: 'boolean',
+				default: false,
+				description:
+					'Whether to enable classifier that decides if web search is needed based on the query',
+				routing: {
+					send: {
+						type: 'body',
+						property: 'enable_search_classifier',
+					},
+				},
+			},
+			{
+				displayName: 'Web Search: Context Size',
+				name: 'searchContextSize',
+				type: 'options',
+				options: [
+					{ name: 'Low', value: 'low' },
+					{ name: 'Medium', value: 'medium' },
+					{ name: 'High', value: 'high' },
+				],
+				default: 'low',
+				routing: {
+					send: {
+						type: 'body',
+						property: 'web_search_options.search_context_size',
+					},
+				},
+			},
+			{
+				displayName: 'Media: Return Images',
+				name: 'returnImages',
+				type: 'boolean',
+				default: false,
 				routing: {
 					send: {
 						type: 'body',
@@ -243,12 +373,22 @@ const properties: INodeProperties[] = [
 				},
 			},
 			{
+				displayName: 'Media: Return Videos',
+				name: 'returnVideos',
+				type: 'boolean',
+				default: false,
+				routing: {
+					send: {
+						type: 'body',
+						property: 'media_response.overrides.return_videos',
+					},
+				},
+			},
+			{
 				displayName: 'Return Related Questions',
 				name: 'returnRelatedQuestions',
 				type: 'boolean',
 				default: false,
-				description:
-					'Whether or not a request to an online model should return related questions. Requires Perplexity API usage Tier-2.',
 				routing: {
 					send: {
 						type: 'body',
@@ -256,62 +396,6 @@ const properties: INodeProperties[] = [
 					},
 				},
 			},
-			{
-				displayName: 'Search Domain Filter',
-				name: 'searchDomainFilter',
-				type: 'string',
-				default: '',
-				description:
-					'Limit the citations used by the online model to URLs from the specified domains. For blacklisting, add a <code>-</code> to the beginning of the domain string (e.g., <code>-domain1</code>). Currently limited to 3 domains. Requires Perplexity API usage Tier-3.',
-				placeholder: 'e.g. domain1,domain2,-domain3',
-				routing: {
-					send: {
-						type: 'body',
-						property: 'search_domain_filter',
-						value: '={{ $value.split(",").map(domain => domain.trim()) }}',
-					},
-				},
-			},
-			{
-				displayName: 'Search Recency Filter',
-				name: 'searchRecency',
-				type: 'options',
-				options: [
-					{
-						name: 'Day',
-						value: 'day',
-					},
-					{
-						name: 'Hour',
-						value: 'hour',
-					},
-					{
-						name: 'Month',
-						value: 'month',
-					},
-					{
-						name: 'Week',
-						value: 'week',
-					},
-				],
-				default: 'month',
-				description: 'Returns search results within the specified time interval',
-				routing: {
-					send: {
-						type: 'body',
-						property: 'search_recency',
-					},
-				},
-			},
 		],
 	},
 ];
-
-const displayOptions = {
-	show: {
-		resource: ['chat'],
-		operation: ['complete'],
-	},
-};
-
-export const description = updateDisplayOptions(displayOptions, properties);
