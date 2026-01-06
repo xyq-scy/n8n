@@ -367,11 +367,14 @@ export async function runPairwiseLangsmithEvaluation(
 			log.verbose('➔ Enabled LANGSMITH_TRACING=true');
 		}
 
-		const { parsedNodeTypes, llm, lsClient } = await setupTestEnvironment();
+		const { parsedNodeTypes, llm, lsClient, traceFilters } = await setupTestEnvironment(log);
 
 		if (!lsClient) {
 			throw new Error('Langsmith client not initialized');
 		}
+
+		// Reset filtering stats for accurate per-run statistics
+		traceFilters?.resetStats();
 
 		const datasetName = process.env.LANGSMITH_DATASET_NAME ?? DEFAULTS.DATASET_NAME;
 		log.info(`➔ Dataset: ${datasetName}`);
@@ -436,6 +439,7 @@ export async function runPairwiseLangsmithEvaluation(
 			maxConcurrency: concurrency,
 			experimentPrefix: experimentName,
 			numRepetitions: repetitions,
+			client: lsClient,
 			metadata: {
 				numJudges,
 				numGenerations,
@@ -448,6 +452,9 @@ export async function runPairwiseLangsmithEvaluation(
 		});
 
 		const totalEvalTime = Date.now() - evalStartTime;
+
+		// Log filtering statistics
+		traceFilters?.logStats();
 
 		log.success('\n✓ Pairwise evaluation completed');
 		log.dim(`   Total time: ${(totalEvalTime / 1000).toFixed(1)}s`);
@@ -508,7 +515,7 @@ export async function runLocalPairwiseEvaluation(options: LocalPairwiseOptions):
 	try {
 		validatePairwiseInputs(numJudges, numGenerations);
 
-		const { parsedNodeTypes, llm } = await setupTestEnvironment();
+		const { parsedNodeTypes, llm } = await setupTestEnvironment(log);
 
 		// Create artifact saver if output directory is configured
 		const artifactSaver = createArtifactSaver(outputDir, log);

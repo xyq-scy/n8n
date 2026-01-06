@@ -303,9 +303,25 @@ export LANGSMITH_DATASET_NAME=your_dataset_name
 # Run evaluation
 pnpm eval:langsmith
 
+# With custom experiment name
+pnpm eval:langsmith --name "my-experiment"
+
 # With feature flags enabled
 pnpm eval:langsmith --multi-agent
+
+# Enable verbose logging
+pnpm eval:langsmith --verbose
 ```
+
+#### CLI Options
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--name <name>` | Custom experiment name in LangSmith | `workflow-builder-evaluation` |
+| `--repetitions <n>` | Number of times to repeat each example | 1 |
+| `--verbose`, `-v` | Enable verbose logging | false |
+| `--multi-agent` | Enable multi-agent architecture | false |
+| `--template-examples` | Enable template-based examples | false |
 
 ### Pairwise Evaluation
 
@@ -503,6 +519,7 @@ The evaluation will fail with a clear error message if `nodes.json` is missing.
 - `EVAL_FEATURE_MULTI_AGENT` - Set to "true" to enable multi-agent mode
 - `EVAL_FEATURE_TEMPLATE_EXAMPLES` - Set to "true" to enable template examples
 - `N8N_EVALS_DISABLED_NODES` - Comma-separated list of node types to disable (e.g., `n8n-nodes-base.slack,@n8n/n8n-nodes-langchain.agent`)
+- `LANGSMITH_MINIMAL_TRACING` - Controls trace payload filtering (default: `true`). Set to `false` to get full unfiltered traces. When enabled, large fields like `cachedTemplates`, `parsedNodeTypes`, and `workflowContext` are summarized to reduce payload size and avoid 403 errors.
 
 ### Feature Flags
 
