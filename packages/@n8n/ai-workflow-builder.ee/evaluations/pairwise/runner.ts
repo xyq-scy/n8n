@@ -230,6 +230,8 @@ export interface PairwiseEvaluationOptions {
 	concurrency?: number;
 	maxExamples?: number;
 	featureFlags?: BuilderFeatureFlags;
+	splits?: string[];
+	outputDir?: string;
 }
 
 /**
@@ -250,11 +252,16 @@ export async function runPairwiseLangsmithEvaluation(
 		concurrency = DEFAULTS.CONCURRENCY,
 		maxExamples,
 		featureFlags,
+		splits,
+		outputDir,
 	} = options;
 	const log = createLogger(verbose);
 
 	console.log(formatHeader('AI Workflow Builder Pairwise Evaluation', 70));
 	logPairwiseConfig(log, { experimentName, numGenerations, numJudges, repetitions, concurrency });
+	if (outputDir) {
+		log.info(`➔ Output directory: ${outputDir}`);
+	}
 
 	logFeatureFlags(log, featureFlags);
 
@@ -292,13 +299,28 @@ export async function runPairwiseLangsmithEvaluation(
 		// Fetch and filter examples
 		const allExamples: Example[] = [];
 		log.verbose('➔ Fetching examples from dataset...');
-		for await (const example of lsClient.listExamples({ datasetId })) {
+		if (splits?.length) {
+			log.info(`➔ Filtering by splits: ${splits.join(', ')}`);
+		}
+		for await (const example of lsClient.listExamples({ datasetId, splits })) {
 			allExamples.push(example);
 		}
 		log.verbose(`📊 Total examples in dataset: ${allExamples.length}`);
 
-		const data = filterExamples(allExamples, notionId, technique, maxExamples, log);
-		log.info(`➔ Running ${data.length} example(s) × ${repetitions} rep(s)`);
+		const filteredExamples = filterExamples(allExamples, notionId, technique, maxExamples, log);
+		log.info(`➔ Running ${filteredExamples.length} example(s) × ${repetitions} rep(s)`);
+
+		// Create artifact saver if output directory is configured
+		const artifactSaver = createArtifactSaver(outputDir, log);
+
+		// Inject example IDs into inputs for artifact saving
+		const data = filteredExamples.map((example) => ({
+			...example,
+			inputs: {
+				...example.inputs,
+				exampleId: example.id,
+			},
+		}));
 
 		// Create target (does all work) and evaluator (extracts pre-computed metrics)
 		const target = createPairwiseTarget({
@@ -308,6 +330,7 @@ export async function runPairwiseLangsmithEvaluation(
 			numGenerations,
 			featureFlags,
 			experimentName,
+			artifactSaver,
 		});
 		const evaluator = pairwiseLangsmithEvaluator;
 
