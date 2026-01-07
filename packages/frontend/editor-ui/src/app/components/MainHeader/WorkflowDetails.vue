@@ -14,6 +14,7 @@ import { useTelemetry } from '@/app/composables/useTelemetry';
 import { useToast } from '@/app/composables/useToast';
 import { useWorkflowSaving } from '@/app/composables/useWorkflowSaving';
 import { nodeViewEventBus } from '@/app/event-bus';
+import { canvasEventBus } from '@/features/workflows/canvas/canvas.eventBus';
 import type { IWorkflowDb } from '@/Interface';
 import type { FolderShortInfo } from '@/features/core/folders/folders.types';
 import { useFoldersStore } from '@/features/core/folders/folders.store';
@@ -282,7 +283,7 @@ async function handleArchiveWorkflow() {
 		return;
 	}
 
-	uiStore.stateIsDirty = false;
+	uiStore.markStateClean();
 	toast.showMessage({
 		title: locale.baseText('mainSidebar.showMessage.handleArchive.title', {
 			interpolate: { workflowName: props.name },
@@ -343,7 +344,7 @@ async function handleDeleteWorkflow() {
 		toast.showError(error, locale.baseText('generic.deleteWorkflowError'));
 		return;
 	}
-	uiStore.stateIsDirty = false;
+	uiStore.markStateClean();
 	// Reset tab title since workflow is deleted.
 	documentTitle.reset();
 	toast.showMessage({
@@ -438,6 +439,12 @@ const handleImportWorkflowFromFile = () => {
 	}
 };
 
+const handleWorkflowSaved = (data: { isFirstSave: boolean }) => {
+	if (data.isFirstSave) {
+		showCreateWorkflowSuccessToast(props.id, true);
+	}
+};
+
 onMounted(() => {
 	nodeViewEventBus.on('importWorkflowFromFile', handleImportWorkflowFromFile);
 	nodeViewEventBus.on('archiveWorkflow', handleArchiveWorkflow);
@@ -445,6 +452,7 @@ onMounted(() => {
 	nodeViewEventBus.on('deleteWorkflow', handleDeleteWorkflow);
 	nodeViewEventBus.on('renameWorkflow', onNameToggle);
 	nodeViewEventBus.on('addTag', onTagsEditEnable);
+	canvasEventBus.on('saved:workflow', handleWorkflowSaved);
 });
 
 onBeforeUnmount(() => {
@@ -454,6 +462,7 @@ onBeforeUnmount(() => {
 	nodeViewEventBus.off('deleteWorkflow', handleDeleteWorkflow);
 	nodeViewEventBus.off('renameWorkflow', onNameToggle);
 	nodeViewEventBus.off('addTag', onTagsEditEnable);
+	canvasEventBus.off('saved:workflow', handleWorkflowSaved);
 });
 </script>
 
